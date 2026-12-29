@@ -27,6 +27,13 @@ Bei jeder Runde werden die Kennzeichen neu aus dem Pool von 36 gezogen und
 gemischt. Gezählt werden Züge, gefundene Paare und die Zeit; am Ende gibt es
 eine Sterne-Bewertung.
 
+## Zoom & Übersicht
+
+Der Kartenbereich lässt sich zoomen und verschieben: Mausrad oder Pinch-Geste
+zum Zoomen, Ziehen zum Verschieben. Der Button **„Übersicht“** (sowie **+** / **−**)
+zeigt wieder alle Karten auf einmal – praktisch für die Orientierung bei vielen
+Karten.
+
 ## Enthaltene Kennzeichen
 
 | Kennzeichen | Stadt / Landkreis |

@@ -71,8 +71,27 @@
     grid-template-columns: repeat(var(--cols, 4), 1fr);
     gap: 12px;
     width: 100%;
+    padding: 10px;
+    transform-origin: 0 0;
+    will-change: transform;
   }
   .board.dense { gap: 7px; }
+
+  /* ---------- Zoom & Pan ---------- */
+  #board-viewport {
+    position: relative;
+    width: 100%;
+    height: calc(100vh - 250px);
+    min-height: 320px;
+    overflow: hidden;
+    touch-action: none;
+    background: rgba(0,0,0,.18);
+    border: 1px solid #2c3650;
+    border-radius: 12px;
+    cursor: grab;
+  }
+  #board-viewport.dragging { cursor: grabbing; }
+  .zoom-hint { margin-top: 10px; color: var(--text-dim); font-size: .82rem; text-align: center; }
 
   /* ---------- Karten ---------- */
   .card {
@@ -247,8 +266,14 @@
     <span>Zeit: <b id="stat-time">00:00</b></span>
     <button id="btn-restart">Neu mischen</button>
     <button id="btn-exit">Stufe wechseln</button>
+    <button id="zoom-out" title="Verkleinern">−</button>
+    <button id="zoom-in" title="Vergrößern">+</button>
+    <button id="zoom-fit" title="Alle Karten auf einmal anzeigen">Übersicht</button>
   </div>
-  <div id="board" class="board"></div>
+  <div id="board-viewport">
+    <div id="board" class="board"></div>
+  </div>
+  <p class="zoom-hint">Mausrad oder Pinch zum Zoomen · Ziehen zum Verschieben · „Übersicht“ zeigt alle Karten.</p>
 </section>
 
 <div id="win-overlay" hidden>
@@ -409,6 +434,116 @@ function updateBoardCols() {
   boardEl.classList.toggle("dense", n > 40);
 }
 
+/* ---------- Zoom & Pan ---------- */
+const viewportEl = document.getElementById("board-viewport");
+const view = { scale: 1, tx: 0, ty: 0 };
+const pointers = new Map();
+let suppressClick = false;
+let downPos = null;
+let pinchDist = 0;
+
+function applyView() {
+  boardEl.style.transform =
+    "translate(" + view.tx + "px," + view.ty + "px) scale(" + view.scale + ")";
+}
+
+function clampView() {
+  const vw = viewportEl.clientWidth, vh = viewportEl.clientHeight;
+  const w = boardEl.offsetWidth * view.scale, h = boardEl.offsetHeight * view.scale;
+  const m = 60;
+  if (w <= vw) view.tx = (vw - w) / 2;
+  else view.tx = Math.min(m, Math.max(vw - w - m, view.tx));
+  if (h <= vh) view.ty = (vh - h) / 2;
+  else view.ty = Math.min(m, Math.max(vh - h - m, view.ty));
+}
+
+function fitBoard() {
+  const vw = viewportEl.clientWidth, vh = viewportEl.clientHeight;
+  const bw = boardEl.offsetWidth, bh = boardEl.offsetHeight;
+  if (!bw || !bh) return;
+  view.scale = Math.min(vw / bw, vh / bh, 1);
+  view.tx = (vw - bw * view.scale) / 2;
+  view.ty = (vh - bh * view.scale) / 2;
+  applyView();
+}
+
+function zoomAt(factor, cx, cy) {
+  const s0 = view.scale;
+  const s1 = Math.min(3, Math.max(0.15, s0 * factor));
+  if (s1 === s0) return;
+  view.tx = cx - (cx - view.tx) * (s1 / s0);
+  view.ty = cy - (cy - view.ty) * (s1 / s0);
+  view.scale = s1;
+  clampView();
+  applyView();
+}
+
+function zoomCenter(factor) {
+  zoomAt(factor, viewportEl.clientWidth / 2, viewportEl.clientHeight / 2);
+}
+
+viewportEl.addEventListener("pointerdown", e => {
+  suppressClick = false;
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size === 1) {
+    downPos = { x: e.clientX, y: e.clientY };
+  } else if (pointers.size === 2) {
+    const [a, b] = [...pointers.values()];
+    pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
+    suppressClick = true;
+    pointers.forEach((_, id) => viewportEl.setPointerCapture(id));
+  }
+});
+
+viewportEl.addEventListener("pointermove", e => {
+  if (!pointers.has(e.pointerId)) return;
+  const prev = pointers.get(e.pointerId);
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+  if (pointers.size === 2) {
+    const [a, b] = [...pointers.values()];
+    const d = Math.hypot(a.x - b.x, a.y - b.y);
+    if (pinchDist > 0 && d > 0) {
+      const rect = viewportEl.getBoundingClientRect();
+      zoomAt(d / pinchDist, (a.x + b.x) / 2 - rect.left, (a.y + b.y) / 2 - rect.top);
+    }
+    pinchDist = d;
+  } else if (pointers.size === 1) {
+    if (!suppressClick && downPos &&
+        Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 6) {
+      suppressClick = true;
+      viewportEl.classList.add("dragging");
+      viewportEl.setPointerCapture(e.pointerId);
+    }
+    if (suppressClick) {
+      view.tx += e.clientX - prev.x;
+      view.ty += e.clientY - prev.y;
+      clampView();
+      applyView();
+    }
+  }
+});
+
+function endPointer(e) {
+  pointers.delete(e.pointerId);
+  pinchDist = 0;
+  downPos = null;
+  if (pointers.size === 0) viewportEl.classList.remove("dragging");
+}
+viewportEl.addEventListener("pointerup", endPointer);
+viewportEl.addEventListener("pointercancel", endPointer);
+
+viewportEl.addEventListener("wheel", e => {
+  e.preventDefault();
+  const rect = viewportEl.getBoundingClientRect();
+  zoomAt(e.deltaY < 0 ? 1.12 : 1 / 1.12,
+         e.clientX - rect.left, e.clientY - rect.top);
+}, { passive: false });
+
+document.getElementById("zoom-in").addEventListener("click", () => zoomCenter(1.25));
+document.getElementById("zoom-out").addEventListener("click", () => zoomCenter(1 / 1.25));
+document.getElementById("zoom-fit").addEventListener("click", fitBoard);
+
 /* ---------- Spielablauf ---------- */
 function startGame(pairCount) {
   stopTimer();
@@ -439,10 +574,12 @@ function startGame(pairCount) {
   startScreen.hidden = true;
   gameScreen.hidden = false;
   updateBoardCols();
+  fitBoard();
   window.scrollTo({ top: 0 });
 }
 
 function onCardClick(card) {
+  if (suppressClick) return;
   if (state.lockBoard) return;
   if (card.classList.contains("flipped") || card.classList.contains("matched")) return;
 
@@ -525,7 +662,10 @@ function exitToStart() {
 }
 document.getElementById("btn-exit").addEventListener("click", exitToStart);
 document.getElementById("btn-win-exit").addEventListener("click", exitToStart);
-window.addEventListener("resize", updateBoardCols);
+window.addEventListener("resize", () => {
+  updateBoardCols();
+  fitBoard();
+});
 
 /* ---------- Demo-Karten auf dem Startbildschirm ---------- */
 (function buildDemo() {
