@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Nummernschilder-Memory – Kennzeichen & Städte</title>
+<style>
+  :root {
+    --bg: #14171f;
+    --bg-soft: #1d2230;
+    --card-back: #232c3d;
+    --gold: #f5c518;
+    --red: #d64545;
+    --green: #22c55e;
+    --text: #e8eaf0;
+    --text-dim: #9aa3b5;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+    background: radial-gradient(1200px 600px at 50% -10%, #232c3d 0%, var(--bg) 60%);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 20px 14px 30px;
+  }
+  header { text-align: center; margin-bottom: 18px; }
+  h1 { font-size: clamp(1.5rem, 4vw, 2.2rem); letter-spacing: .5px; }
+  h1 .flag { letter-spacing: -2px; }
+  .subtitle { color: var(--text-dim); margin-top: 6px; font-size: .95rem; }
+
+  /* ---------- Startbildschirm ---------- */
+  #start-screen { text-align: center; max-width: 640px; width: 100%; }
+  #start-screen h2 { font-size: 1.15rem; margin-bottom: 14px; color: var(--text-dim); font-weight: 600; }
+  .diff-buttons { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; }
+  .diff-buttons button {
+    background: var(--bg-soft);
+    color: var(--text);
+    border: 2px solid #33405c;
+    border-radius: 14px;
+    padding: 18px 10px;
+    font-size: 1.1rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform .15s, border-color .15s, background .15s;
+    display: flex; flex-direction: column; gap: 4px; align-items: center;
+  }
+  .diff-buttons button small { color: var(--text-dim); font-weight: 500; font-size: .8rem; }
+  .diff-buttons button:hover { transform: translateY(-3px); border-color: var(--gold); background: #262f42; }
+  .hint { margin-top: 18px; color: var(--text-dim); font-size: .9rem; line-height: 1.5; }
+  .demo-row { display: flex; gap: 14px; justify-content: center; margin-top: 22px; flex-wrap: wrap; }
+  .demo-card { width: 130px; aspect-ratio: 3/4; border-radius: 12px; position: relative; overflow: hidden; box-shadow: 0 4px 14px rgba(0,0,0,.4); }
+
+  /* ---------- Spiel ---------- */
+  #game-screen { width: 100%; max-width: 1150px; display: flex; flex-direction: column; align-items: center; }
+  .stats {
+    display: flex; gap: 18px; align-items: center; flex-wrap: wrap; justify-content: center;
+    background: var(--bg-soft); border: 1px solid #2c3650; border-radius: 12px;
+    padding: 10px 18px; margin-bottom: 16px; font-size: .95rem;
+  }
+  .stats b { color: var(--gold); font-variant-numeric: tabular-nums; }
+  .stats button {
+    background: #2c3650; color: var(--text); border: none; border-radius: 8px;
+    padding: 6px 12px; font-size: .85rem; cursor: pointer;
+  }
+  .stats button:hover { background: #3a4764; }
+  .board {
+    display: grid;
+    grid-template-columns: repeat(var(--cols, 4), 1fr);
+    gap: 12px;
+    width: 100%;
+  }
+  .board.dense { gap: 7px; }
+
+  /* ---------- Karten ---------- */
+  .card {
+    perspective: 900px;
+    background: none; border: none; padding: 0;
+    aspect-ratio: 3 / 4;
+    cursor: pointer;
+    position: relative;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .card-inner {
+    position: relative; width: 100%; height: 100%;
+    transform-style: preserve-3d;
+    transition: transform .45s cubic-bezier(.35,.1,.25,1);
+  }
+  .card.flipped .card-inner, .card.matched .card-inner { transform: rotateY(180deg); }
+  .card:not(.flipped):not(.matched):hover .card-inner { transform: translateY(-4px); }
+  .card-face {
+    position: absolute; inset: 0;
+    backface-visibility: hidden; -webkit-backface-visibility: hidden;
+    border-radius: 12px; overflow: hidden;
+    box-shadow: 0 3px 10px rgba(0,0,0,.45);
+  }
+  .card-back {
+    background:
+      repeating-linear-gradient(45deg, #1f2937 0 12px, #26314a 12px 24px);
+    border: 2px solid var(--gold);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .card-back span {
+    color: var(--gold); font-size: 2.6rem; font-weight: 900;
+    text-shadow: 0 2px 6px rgba(0,0,0,.6);
+    border: 3px solid var(--gold); border-radius: 50%;
+    width: 1.7em; height: 1.7em; display: flex; align-items: center; justify-content: center;
+    background: rgba(0,0,0,.25);
+  }
+  .board.dense .card-back span { font-size: 1.6rem; }
+  .card-front { transform: rotateY(180deg); }
+  .face-inner { position: relative; width: 100%; height: 100%; container-type: inline-size; }
+
+  /* Kennzeichen-Karte */
+  .face-plate {
+    background: linear-gradient(160deg, #39415a 0%, #232a3a 100%);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .plate {
+    display: flex; align-items: stretch;
+    background: #fff;
+    border: 2px solid #101010;
+    border-radius: 7px;
+    padding: 5px;
+    gap: 6px;
+    width: 86%;
+    box-shadow: 0 3px 8px rgba(0,0,0,.5);
+  }
+  .plate-eu { width: 15%; flex-shrink: 0; display: flex; }
+  .eu-strip { width: 100%; height: auto; align-self: center; }
+  .plate-code {
+    flex: 1; display: flex; align-items: center; justify-content: center;
+    font-family: "Arial Black", "Segoe UI", Arial, sans-serif;
+    font-weight: 900; color: #111; line-height: 1;
+    padding: 6px 0;
+    font-size: 1.7rem;              /* Fallback */
+    font-size: 26cqw;
+  }
+  .plate-code.len-1 { font-size: 2rem; font-size: 34cqw; }
+  .plate-code.len-3 { font-size: 1.2rem; font-size: 19cqw; }
+
+  /* Stadt-Karte */
+  .face-city { background: linear-gradient(165deg, #ffffff 0%, #e9edf4 100%); }
+  .city {
+    position: relative; width: 100%; height: 100%;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 7px; padding: 12px 10px 22px;
+  }
+  .city img {
+    max-width: 56%; max-height: 50%;
+    object-fit: contain;
+    filter: drop-shadow(0 2px 3px rgba(0,0,0,.25));
+  }
+  .city-name {
+    font-weight: 800; color: #1a1d24; text-align: center;
+    line-height: 1.15; hyphens: auto;
+    font-size: 1rem;
+    font-size: 13cqw;
+  }
+  .city-name.long { font-size: .8rem; font-size: 9.5cqw; }
+  .plate-mini {
+    position: absolute; right: 6px; bottom: 6px;
+    background: #fff; color: #111;
+    border: 1.5px solid #111; border-left: 4px solid #003399;
+    border-radius: 3px;
+    font-family: Arial, sans-serif; font-weight: 800;
+    font-size: .58rem; padding: 1px 4px;
+    line-height: 1.4;
+  }
+  .board.dense .plate-mini { font-size: .5rem; right: 4px; bottom: 4px; }
+
+  /* Gewürfelte Paare */
+  .card.matched { cursor: default; }
+  .card.matched .card-front { box-shadow: 0 0 0 3px var(--green), 0 0 20px rgba(34,197,94,.5); }
+  .card.matched .card-inner { animation: matchPulse .5s ease; }
+  .card.matched::after {
+    content: "✓";
+    position: absolute; top: 2px; right: 8px; z-index: 5;
+    color: var(--green); font-weight: 900; font-size: 1.2rem;
+    text-shadow: 0 1px 3px rgba(0,0,0,.7);
+  }
+  @keyframes matchPulse {
+    40% { transform: rotateY(180deg) scale(1.07); }
+  }
+
+  /* ---------- Gewinn ---------- */
+  #win-overlay {
+    position: fixed; inset: 0; z-index: 50;
+    background: rgba(10,12,18,.78);
+    display: flex; align-items: center; justify-content: center;
+    padding: 20px;
+  }
+  .win-box {
+    background: var(--bg-soft); border: 2px solid var(--gold);
+    border-radius: 18px; padding: 32px 36px; text-align: center;
+    max-width: 420px; width: 100%;
+    box-shadow: 0 10px 40px rgba(0,0,0,.6);
+    animation: pop .35s cubic-bezier(.2,1.4,.4,1);
+  }
+  @keyframes pop { from { transform: scale(.8); opacity: 0; } }
+  .win-box h2 { font-size: 1.6rem; margin-bottom: 10px; }
+  .win-stars { font-size: 2rem; color: var(--gold); letter-spacing: 6px; margin: 8px 0 12px; }
+  .win-box p { color: var(--text-dim); line-height: 1.6; margin-bottom: 20px; }
+  .win-box p b { color: var(--text); }
+  .win-box .row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  .win-box button {
+    background: var(--gold); color: #1a1d24; border: none; border-radius: 10px;
+    padding: 11px 20px; font-size: 1rem; font-weight: 700; cursor: pointer;
+  }
+  .win-box button.secondary { background: #2c3650; color: var(--text); }
+  .win-box button:hover { filter: brightness(1.1); }
+
+  footer { margin-top: 26px; color: var(--text-dim); font-size: .78rem; text-align: center; line-height: 1.6; max-width: 640px; }
+  footer a { color: var(--text-dim); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1><span class="flag">●●●</span> Nummernschilder-Memory</h1>
+  <p class="subtitle">Welches Kennzeichen gehört zu welcher Stadt? Finde die Paare!</p>
+</header>
+
+<section id="start-screen">
+  <h2>Schwierigkeit wählen</h2>
+  <div class="diff-buttons">
+    <button data-pairs="6">Leicht<small>6 Paare · 12 Karten</small></button>
+    <button data-pairs="12">Mittel<small>12 Paare · 24 Karten</small></button>
+    <button data-pairs="20">Schwer<small>20 Paare · 40 Karten</small></button>
+    <button data-pairs="36">Profi<small>alle 36 Paare · 72 Karten</small></button>
+  </div>
+  <div class="demo-row" id="demo-row" aria-hidden="true"></div>
+  <p class="hint">
+    Eine Karte zeigt nur das <b>Kennzeichen</b>, die passende Karte die <b>Stadt oder den Landkreis</b>
+    mit Wappen – und ganz klein unten rechts nochmal das Kennzeichen.<br>
+    Insgesamt 36 Kennzeichen aus ganz Deutschland, bei jeder Runde neu gemischt.
+  </p>
+</section>
+
+<section id="game-screen" hidden>
+  <div class="stats">
+    <span>Züge: <b id="stat-moves">0</b></span>
+    <span>Paare: <b id="stat-pairs">0/0</b></span>
+    <span>Zeit: <b id="stat-time">00:00</b></span>
+    <button id="btn-restart">Neu mischen</button>
+    <button id="btn-exit">Stufe wechseln</button>
+  </div>
+  <div id="board" class="board"></div>
+</section>
+
+<div id="win-overlay" hidden>
+  <div class="win-box">
+    <h2>🎉 Geschafft!</h2>
+    <div class="win-stars" id="win-stars"></div>
+    <p id="win-text"></p>
+    <div class="row">
+      <button id="btn-again">Nochmal spielen</button>
+      <button id="btn-win-exit" class="secondary">Andere Stufe</button>
+    </div>
+  </div>
+</div>
+
+<footer>
+  Wappenbilder: Wikimedia Commons (amtliche Werke, gemeinfrei)<br>
+  Die genauen Quellen stehen in der README.
+</footer>
+
+<script>
+"use strict";
+
+/* ---------- Daten: 36 Kennzeichen ---------- */
+const DATA = [
+  { p: "B",   c: "Berlin",               i: "img/B.png" },
+  { p: "HH",  c: "Hamburg",              i: "img/HH.png" },
+  { p: "HB",  c: "Bremen",               i: "img/HB.png" },
+  { p: "M",   c: "München",              i: "img/M.png" },
+  { p: "K",   c: "Köln",                 i: "img/K.png" },
+  { p: "F",   c: "Frankfurt am Main",    i: "img/F.png" },
+  { p: "S",   c: "Stuttgart",            i: "img/S.png" },
+  { p: "D",   c: "Düsseldorf",           i: "img/D.png" },
+  { p: "DO",  c: "Dortmund",             i: "img/DO.png" },
+  { p: "E",   c: "Essen",                i: "img/E.png" },
+  { p: "HAN", c: "Hannover",             i: "img/HAN.png" },
+  { p: "N",   c: "Nürnberg",             i: "img/N.png" },
+  { p: "DD",  c: "Dresden",              i: "img/DD.png" },
+  { p: "L",   c: "Leipzig",              i: "img/L.png" },
+  { p: "BN",  c: "Bonn",                 i: "img/BN.png" },
+  { p: "MS",  c: "Münster",              i: "img/MS.png" },
+  { p: "W",   c: "Wuppertal",            i: "img/W.png" },
+  { p: "BI",  c: "Bielefeld",            i: "img/BI.png" },
+  { p: "MA",  c: "Mannheim",             i: "img/MA.png" },
+  { p: "KA",  c: "Karlsruhe",            i: "img/KA.png" },
+  { p: "MZ",  c: "Mainz",                i: "img/MZ.png" },
+  { p: "WI",  c: "Wiesbaden",            i: "img/WI.png" },
+  { p: "MD",  c: "Magdeburg",            i: "img/MD.png" },
+  { p: "HRO", c: "Rostock",              i: "img/HRO.png" },
+  { p: "A",   c: "Augsburg",             i: "img/A.png" },
+  { p: "R",   c: "Regensburg",           i: "img/R.png" },
+  { p: "UL",  c: "Ulm",                  i: "img/UL.png" },
+  { p: "HD",  c: "Heidelberg",           i: "img/HD.png" },
+  { p: "FR",  c: "Freiburg im Breisgau", i: "img/FR.png" },
+  { p: "TÜ",  c: "Tübingen",             i: "img/TÜ.png" },
+  { p: "WÜ",  c: "Würzburg",             i: "img/WÜ.png" },
+  { p: "IN",  c: "Ingolstadt",           i: "img/IN.png" },
+  { p: "FÜ",  c: "Fürth",                i: "img/FÜ.png" },
+  { p: "SW",  c: "Schweinfurt",          i: "img/SW.png" },
+  { p: "FN",  c: "Friedrichshafen",      i: "img/FN.png" },
+  { p: "MKK", c: "Main-Kinzig-Kreis",    i: "img/MKK.png" }
+];
+
+/* ---------- Hilfsfunktionen ---------- */
+function euStripSVG() {
+  let stars = "";
+  for (let k = 0; k < 12; k++) {
+    const a = (k * 30) * Math.PI / 180;
+    const x = (15 + 8.6 * Math.sin(a)).toFixed(2);
+    const y = (22.5 - 8.6 * Math.cos(a)).toFixed(2);
+    stars += '<text x="' + x + '" y="' + y + '" font-size="4.4" text-anchor="middle" fill="#ffcc00">★</text>';
+  }
+  return '<svg class="eu-strip" viewBox="0 0 30 60" aria-hidden="true">' +
+    '<rect width="30" height="60" rx="2.5" fill="#003399"/>' + stars +
+    '<text x="15" y="54" text-anchor="middle" font-size="13" font-weight="bold" fill="#ffffff" font-family="Arial, sans-serif">D</text>' +
+    '</svg>';
+}
+
+function plateFaceHTML(code) {
+  const lenClass = code.length === 1 ? " len-1" : (code.length >= 3 ? " len-3" : "");
+  return '<div class="face-inner face-plate">' +
+    '<div class="plate">' +
+      '<div class="plate-eu">' + euStripSVG() + '</div>' +
+      '<div class="plate-code' + lenClass + '">' + code + '</div>' +
+    '</div>' +
+  '</div>';
+}
+
+function cityFaceHTML(entry) {
+  const longClass = entry.c.length > 12 ? " long" : "";
+  return '<div class="face-inner face-city">' +
+    '<div class="city">' +
+      '<img src="' + entry.i + '" alt="Wappen von ' + entry.c + '" loading="eager">' +
+      '<div class="city-name' + longClass + '">' + entry.c + '</div>' +
+      '<div class="plate-mini">' + entry.p + '</div>' +
+    '</div>' +
+  '</div>';
+}
+
+function shuffle(arr) {
+  for (let k = arr.length - 1; k > 0; k--) {
+    const j = Math.floor(Math.random() * (k + 1));
+    [arr[k], arr[j]] = [arr[j], arr[k]];
+  }
+  return arr;
+}
+
+/* ---------- Spielzustand ---------- */
+const state = {
+  pairCount: 0,
+  moves: 0,
+  matchedPairs: 0,
+  firstCard: null,
+  lockBoard: false,
+  timerId: null,
+  seconds: 0,
+  timerRunning: false
+};
+
+const boardEl = document.getElementById("board");
+const startScreen = document.getElementById("start-screen");
+const gameScreen = document.getElementById("game-screen");
+const winOverlay = document.getElementById("win-overlay");
+
+/* ---------- Darstellung ---------- */
+function buildCard(entry, type) {
+  const btn = document.createElement("button");
+  btn.className = "card";
+  btn.dataset.id = entry.p;
+  btn.dataset.type = type;
+  btn.setAttribute("aria-label", "Karte aufdecken");
+  const front = type === "plate" ? plateFaceHTML(entry.p) : cityFaceHTML(entry);
+  btn.innerHTML =
+    '<div class="card-inner">' +
+      '<div class="card-face card-back"><span>?</span></div>' +
+      '<div class="card-face card-front">' + front + '</div>' +
+    '</div>';
+  btn.addEventListener("click", () => onCardClick(btn));
+  return btn;
+}
+
+function computeCols(n) {
+  let cols;
+  if (n <= 12) cols = 4;
+  else if (n <= 24) cols = 6;
+  else if (n <= 40) cols = 8;
+  else cols = 9;
+  const w = window.innerWidth;
+  if (w < 480) cols = Math.min(cols, 3);
+  else if (w < 760) cols = Math.min(cols, 4);
+  else if (w < 1000) cols = Math.min(cols, 6);
+  return cols;
+}
+
+function updateBoardCols() {
+  const n = boardEl.children.length;
+  if (!n) return;
+  boardEl.style.setProperty("--cols", computeCols(n));
+  boardEl.classList.toggle("dense", n > 40);
+}
+
+/* ---------- Spielablauf ---------- */
+function startGame(pairCount) {
+  stopTimer();
+  state.pairCount = pairCount;
+  state.moves = 0;
+  state.matchedPairs = 0;
+  state.firstCard = null;
+  state.lockBoard = false;
+  state.seconds = 0;
+  state.timerRunning = false;
+
+  const selected = shuffle([...DATA]).slice(0, pairCount);
+  const deck = [];
+  selected.forEach(entry => {
+    deck.push({ entry, type: "plate" });
+    deck.push({ entry, type: "city" });
+  });
+  shuffle(deck);
+
+  boardEl.innerHTML = "";
+  deck.forEach(({ entry, type }) => boardEl.appendChild(buildCard(entry, type)));
+
+  document.getElementById("stat-moves").textContent = "0";
+  document.getElementById("stat-pairs").textContent = "0/" + pairCount;
+  document.getElementById("stat-time").textContent = "00:00";
+
+  winOverlay.hidden = true;
+  startScreen.hidden = true;
+  gameScreen.hidden = false;
+  updateBoardCols();
+  window.scrollTo({ top: 0 });
+}
+
+function onCardClick(card) {
+  if (state.lockBoard) return;
+  if (card.classList.contains("flipped") || card.classList.contains("matched")) return;
+
+  card.classList.add("flipped");
+  if (!state.timerRunning) startTimer();
+
+  if (!state.firstCard) {
+    state.firstCard = card;
+    return;
+  }
+
+  const first = state.firstCard;
+  state.firstCard = null;
+  state.moves++;
+  document.getElementById("stat-moves").textContent = state.moves;
+
+  if (first.dataset.id === card.dataset.id) {
+    first.classList.add("matched");
+    card.classList.add("matched");
+    first.setAttribute("aria-label", "Paar gefunden");
+    card.setAttribute("aria-label", "Paar gefunden");
+    state.matchedPairs++;
+    document.getElementById("stat-pairs").textContent = state.matchedPairs + "/" + state.pairCount;
+    if (state.matchedPairs === state.pairCount) {
+      stopTimer();
+      setTimeout(showWin, 650);
+    }
+  } else {
+    state.lockBoard = true;
+    setTimeout(() => {
+      first.classList.remove("flipped");
+      card.classList.remove("flipped");
+      state.lockBoard = false;
+    }, 950);
+  }
+}
+
+/* ---------- Timer ---------- */
+function startTimer() {
+  state.timerRunning = true;
+  state.timerId = setInterval(() => {
+    state.seconds++;
+    const m = String(Math.floor(state.seconds / 60)).padStart(2, "0");
+    const s = String(state.seconds % 60).padStart(2, "0");
+    document.getElementById("stat-time").textContent = m + ":" + s;
+  }, 1000);
+}
+
+function stopTimer() {
+  if (state.timerId) clearInterval(state.timerId);
+  state.timerId = null;
+  state.timerRunning = false;
+}
+
+/* ---------- Gewinn ---------- */
+function showWin() {
+  const ratio = state.moves / state.pairCount;
+  const stars = ratio <= 1.6 ? 3 : ratio <= 2.4 ? 2 : 1;
+  document.getElementById("win-stars").textContent = "★".repeat(stars) + "☆".repeat(3 - stars);
+  const m = Math.floor(state.seconds / 60);
+  const s = state.seconds % 60;
+  document.getElementById("win-text").innerHTML =
+    "Du hast alle <b>" + state.pairCount + " Paare</b> gefunden –<br>" +
+    "mit <b>" + state.moves + " Zügen</b> in <b>" + m + " Min " + s + " Sek</b>.";
+  winOverlay.hidden = false;
+}
+
+/* ---------- Ereignisse ---------- */
+document.querySelectorAll(".diff-buttons button").forEach(btn => {
+  btn.addEventListener("click", () => startGame(parseInt(btn.dataset.pairs, 10)));
+});
+document.getElementById("btn-restart").addEventListener("click", () => startGame(state.pairCount));
+document.getElementById("btn-again").addEventListener("click", () => startGame(state.pairCount));
+function exitToStart() {
+  stopTimer();
+  winOverlay.hidden = true;
+  gameScreen.hidden = true;
+  startScreen.hidden = false;
+  boardEl.innerHTML = "";
+}
+document.getElementById("btn-exit").addEventListener("click", exitToStart);
+document.getElementById("btn-win-exit").addEventListener("click", exitToStart);
+window.addEventListener("resize", updateBoardCols);
+
+/* ---------- Demo-Karten auf dem Startbildschirm ---------- */
+(function buildDemo() {
+  const row = document.getElementById("demo-row");
+  const a = document.createElement("div");
+  a.className = "demo-card";
+  a.innerHTML = plateFaceHTML("B");
+  const b = document.createElement("div");
+  b.className = "demo-card";
+  b.innerHTML = cityFaceHTML(DATA[0]);
+  row.appendChild(a);
+  row.appendChild(b);
+})();
+
+/* ---------- Bilder vorladen ---------- */
+DATA.forEach(d => { const img = new Image(); img.src = d.i; });
+</script>
+</body>
+</html>
